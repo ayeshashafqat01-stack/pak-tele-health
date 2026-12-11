@@ -409,7 +409,7 @@ export default function ReviewPage({
                     priority: string;
                     destFacility: { name: string };
                   } | null;
-                  chatSession: {
+                  chatSession?: {
                     id: string;
                     status: string;
                   } | null;
@@ -422,17 +422,7 @@ export default function ReviewPage({
                           : "Consultation"}{" "}
                         · {formatDateTime(c.createdAt)}
                       </span>
-                      {c.chatSession ? (
-                        <Link href={`/doctor/chat/${c.chatSession.id}`}>
-                          <Button size="sm" variant={c.chatSession.status === "CLOSED" ? "ghost" : "secondary"}>
-                            {c.chatSession.status === "CLOSED" ? "View chat" : "Open chat"}
-                          </Button>
-                        </Link>
-                      ) : (
-                        <ConsultationChatButton
-                          consultationId={c.id}
-                        />
-                      )}
+                      <ChatButtonForConsultation consultation={c} />
                     </div>
                     {c.notes && <p className="mt-1">{c.notes}</p>}
                     {c.recommendation && (
@@ -521,6 +511,26 @@ function InitiateChatButton({
       </div>
     </div>
   );
+}
+
+function ChatButtonForConsultation({
+  consultation,
+}: {
+  consultation: {
+    id: string;
+    chatSession?: { id: string; status: string } | null;
+  };
+}) {
+  if (consultation.chatSession) {
+    return (
+      <Link href={`/doctor/chat/${consultation.chatSession.id}`}>
+        <Button size="sm" variant={consultation.chatSession.status === "CLOSED" ? "ghost" : "secondary"}>
+          {consultation.chatSession.status === "CLOSED" ? "View chat" : "Open chat"}
+        </Button>
+      </Link>
+    );
+  }
+  return <ConsultationChatButton consultationId={consultation.id} />;
 }
 
 function ConsultationChatButton({
