@@ -11,6 +11,7 @@ import { Badge } from "./badge";
 import { Button } from "./button";
 import type { SessionUser, UserRole } from "@/shared/auth/types";
 import { cn } from "@/shared/lib/utils";
+import { NotificationBell } from "./notification-bell";
 
 const IS_DEV = process.env.NODE_ENV === "development";
 
@@ -142,6 +143,8 @@ export function AppHeader() {
             </button>
           ))}
         </div>
+
+        {(isHw || isDoctor) && <NotificationBell />}
 
         <span className="text-sm">{roleName}</span>
 

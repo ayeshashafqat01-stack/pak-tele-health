@@ -3,6 +3,7 @@ import type { AuthorizationContext } from "@/shared/auth/types";
 import { requirePermission, requireRole } from "@/shared/auth/authorization";
 import { PERMISSIONS } from "@/shared/auth/types";
 import { createAuditEvent } from "@/modules/audit/services/audit.service";
+import { createNotification, createNotificationsForMany } from "@/modules/notifications/services/notification.service";
 import { NotFoundError, ValidationError } from "@/shared/errors";
 import { AuthorizationError } from "@/shared/auth/authorization";
 
@@ -70,6 +71,38 @@ export async function initiateChat(
     },
   });
 
+  // Notify HWs at the patient's facilities about the new chat
+  const patientFacilities = await prisma.patientFacilityAssignment.findMany({
+    where: { patientId: consultation.patientId },
+    select: { facilityId: true },
+  });
+  const hwUsers = await prisma.userFacilityAssignment.findMany({
+    where: {
+      facilityId: { in: patientFacilities.map((pf) => pf.facilityId) },
+      user: {
+        userRoles: { some: { role: { name: "HEALTHCARE_WORKER" } } },
+        isActive: true,
+        deletedAt: null,
+      },
+    },
+    select: { userId: true },
+  });
+  const doctorName = (await prisma.user.findUnique({ where: { id: ctx.userId }, select: { name: true } }))?.name ?? "Doctor";
+  const patientName = consultation.patient?.name ?? "a patient";
+  const uniqueHwIds = [...new Set(hwUsers.map((u) => u.userId))];
+  if (uniqueHwIds.length > 0) {
+    await createNotificationsForMany(
+      uniqueHwIds.map((hwId) => ({
+        userId: hwId,
+        type: "chat:initiated" as const,
+        title: "New chat started",
+        body: `Dr. ${doctorName} started a chat about ${patientName}`,
+        linkUrl: `/hw/chat/${result.sessionId}`,
+        metadata: { sessionId: result.sessionId, patientId: consultation.patientId },
+      }))
+    );
+  }
+
   return result;
 }
 
@@ -119,6 +152,52 @@ export async function sendMessage(
       content,
     },
   });
+
+  // Notify the other party about the new message
+  const senderName = (await prisma.user.findUnique({ where: { id: ctx.userId }, select: { name: true } }))?.name ?? "Someone";
+  const preview = content.length > 80 ? content.slice(0, 80) + "..." : content;
+
+  if (senderRole === "DOCTOR") {
+    // Notify HWs at the patient's facilities
+    const patientFacilities = await prisma.patientFacilityAssignment.findMany({
+      where: { patientId: session.patientId },
+      select: { facilityId: true },
+    });
+    const hwUsers = await prisma.userFacilityAssignment.findMany({
+      where: {
+        facilityId: { in: patientFacilities.map((pf) => pf.facilityId) },
+        user: {
+          userRoles: { some: { role: { name: "HEALTHCARE_WORKER" } } },
+          isActive: true,
+          deletedAt: null,
+        },
+      },
+      select: { userId: true },
+    });
+    const uniqueHwIds = [...new Set(hwUsers.map((u) => u.userId))];
+    if (uniqueHwIds.length > 0) {
+      await createNotificationsForMany(
+        uniqueHwIds.map((hwId) => ({
+          userId: hwId,
+          type: "chat:message" as const,
+          title: "New message from doctor",
+          body: `Dr. ${senderName}: ${preview}`,
+          linkUrl: `/hw/chat/${sessionId}`,
+          metadata: { sessionId },
+        }))
+      );
+    }
+  } else {
+    // Notify the doctor
+    await createNotification({
+      userId: session.doctorId,
+      type: "chat:message",
+      title: "New message",
+      body: `${senderName}: ${preview}`,
+      linkUrl: `/doctor/chat/${sessionId}`,
+      metadata: { sessionId },
+    });
+  }
 
   return { id: message.id, createdAt: message.createdAt };
 }
@@ -295,6 +374,37 @@ export async function closeChat(
     resourceId: sessionId,
     outcome: "SUCCESS",
   });
+
+  // Notify HWs that the chat was closed
+  const doctorName = (await prisma.user.findUnique({ where: { id: ctx.userId }, select: { name: true } }))?.name ?? "Doctor";
+  const patientFacilities = await prisma.patientFacilityAssignment.findMany({
+    where: { patientId: session.patientId },
+    select: { facilityId: true },
+  });
+  const hwUsers = await prisma.userFacilityAssignment.findMany({
+    where: {
+      facilityId: { in: patientFacilities.map((pf) => pf.facilityId) },
+      user: {
+        userRoles: { some: { role: { name: "HEALTHCARE_WORKER" } } },
+        isActive: true,
+        deletedAt: null,
+      },
+    },
+    select: { userId: true },
+  });
+  const uniqueHwIds = [...new Set(hwUsers.map((u) => u.userId))];
+  if (uniqueHwIds.length > 0) {
+    await createNotificationsForMany(
+      uniqueHwIds.map((hwId) => ({
+        userId: hwId,
+        type: "chat:closed" as const,
+        title: "Chat closed",
+        body: `Dr. ${doctorName} closed the chat`,
+        linkUrl: `/hw/chat/${sessionId}`,
+        metadata: { sessionId },
+      }))
+    );
+  }
 
   return { status: "CLOSED" };
 }

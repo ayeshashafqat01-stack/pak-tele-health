@@ -38,6 +38,7 @@ model User {
   referralTransitions  ReferralStatusHistory[]  @relation("ReferralTransitioner")
   chatSessions         ChatSession[]            @relation("ChatDoctor")
   chatMessages         ChatMessage[]            @relation("ChatMessageSender")
+  notifications        Notification[]
 
   @@map("users")
 }
@@ -616,6 +617,28 @@ model ChatMessage {
   @@index([sessionId, createdAt])
   @@index([sessionId, isRead])
   @@map("chat_messages")
+}
+
+// ============================================================
+// Notifications
+// ============================================================
+
+model Notification {
+  id         String    @id @default(uuid()) @db.VarChar(36)
+  userId     String    @map("user_id") @db.VarChar(36)
+  type       String    @db.VarChar(50) // chat:initiated, chat:message, chat:closed
+  title      String    @db.VarChar(255)
+  body       String    @db.Text
+  linkUrl    String?   @map("link_url") @db.VarChar(500)
+  isRead     Boolean   @default(false) @map("is_read")
+  metadata   Json?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamp(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@index([userId, createdAt])
+  @@map("notifications")
 }
 
 // ============================================================
