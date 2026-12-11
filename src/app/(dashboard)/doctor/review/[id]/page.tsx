@@ -387,7 +387,7 @@ export default function ReviewPage({
 
       {/* Previous consultations */}
       <Card>
-        <CardTitle>Previous consultations and referral</CardTitle>
+        <CardTitle>Previous consultations, referral and chat</CardTitle>
         <CardContent>
           {!patient.consultations?.length ? (
             <div className="text-center text-[var(--color-text-muted)] py-4">

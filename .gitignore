@@ -45,3 +45,4 @@ CLAUDE_BUILD_PROMPT.md
 
 # Local database data
 /tmp/pth-mysql*
+.vercel
