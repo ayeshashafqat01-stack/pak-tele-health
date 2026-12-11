@@ -52,6 +52,11 @@ export const PERMISSIONS = {
   REFERRAL_TRANSITION: "referral:transition",
   REFERRAL_READ: "referral:read",
 
+  // Chat
+  CHAT_INITIATE: "chat:initiate",
+  CHAT_READ: "chat:read",
+  CHAT_SEND: "chat:send",
+
   // Admin
   ADMIN_USERS: "admin:users",
   ADMIN_FACILITIES: "admin:facilities",

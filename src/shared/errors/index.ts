@@ -62,6 +62,20 @@ export function toApiError(error: unknown): {
     };
   }
 
+  // Handle auth errors (they extend Error, not AppError)
+  if (error instanceof Error && "statusCode" in error) {
+    const statusCode = (error as Error & { statusCode: number }).statusCode;
+    return {
+      status: statusCode,
+      body: {
+        type: `urn:pak-tele-health:error:${error.name.toLowerCase().replace("error", "")}`,
+        title: error.name,
+        status: statusCode,
+        detail: error.message,
+      },
+    };
+  }
+
   // Don't leak internal errors
   return {
     status: 500,

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, use } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/shared/ui/components/button";
 import { Card, CardTitle, CardContent } from "@/shared/ui/components/card";
 import { AlertCard } from "@/shared/ui/components/alert-card";
@@ -28,6 +29,7 @@ export default function ReviewPage({
 }) {
   const { id: patientId } = use(params);
   const queryClient = useQueryClient();
+  const router = useRouter();
 
   const [notes, setNotes] = useState("");
   const [recommendation, setRecommendation] = useState("Follow-up in 3 days");
@@ -37,6 +39,7 @@ export default function ReviewPage({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [savedConsultationId, setSavedConsultationId] = useState<string | null>(null);
 
   const { data: patient, isLoading } = useQuery({
     queryKey: ["patient", patientId],
@@ -53,6 +56,24 @@ export default function ReviewPage({
       const res = await fetch("/api/v1/facilities?type=destination");
       if (!res.ok) return [];
       return res.json();
+    },
+  });
+
+  const initiateChatMutation = useMutation({
+    mutationFn: async ({ consultationId, message }: { consultationId: string; message: string }) => {
+      const res = await fetch("/api/v1/chat/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ consultationId, message }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "Failed to initiate chat");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      router.push(`/doctor/chat/${data.sessionId}`);
     },
   });
 
@@ -100,7 +121,9 @@ export default function ReviewPage({
         return;
       }
 
+      const result = await res.json();
       setSaved(true);
+      setSavedConsultationId(result.id);
       queryClient.invalidateQueries({ queryKey: ["patient", patientId] });
       queryClient.invalidateQueries({ queryKey: ["doctor-dashboard"] });
     } catch {
@@ -349,6 +372,16 @@ export default function ReviewPage({
         <div className="bg-[var(--color-success-bg)] text-[var(--color-success)] rounded-[var(--radius-lg)] p-4">
           <strong>Consultation saved.</strong>
           {createReferral && " Referral created."}
+          {savedConsultationId && (
+            <InitiateChatButton
+              consultationId={savedConsultationId}
+              onInitiate={(consultationId, message) =>
+                initiateChatMutation.mutate({ consultationId, message })
+              }
+              isPending={initiateChatMutation.isPending}
+              error={initiateChatMutation.error?.message}
+            />
+          )}
         </div>
       )}
 
@@ -376,6 +409,10 @@ export default function ReviewPage({
                     priority: string;
                     destFacility: { name: string };
                   } | null;
+                  chatSession: {
+                    id: string;
+                    status: string;
+                  } | null;
                 }) => (
                   <div key={c.id} className="py-3">
                     <div className="flex items-center justify-between">
@@ -385,6 +422,17 @@ export default function ReviewPage({
                           : "Consultation"}{" "}
                         · {formatDateTime(c.createdAt)}
                       </span>
+                      {c.chatSession ? (
+                        <Link href={`/doctor/chat/${c.chatSession.id}`}>
+                          <Button size="sm" variant={c.chatSession.status === "CLOSED" ? "ghost" : "secondary"}>
+                            {c.chatSession.status === "CLOSED" ? "View chat" : "Open chat"}
+                          </Button>
+                        </Link>
+                      ) : (
+                        <ConsultationChatButton
+                          consultationId={c.id}
+                        />
+                      )}
                     </div>
                     {c.notes && <p className="mt-1">{c.notes}</p>}
                     {c.recommendation && (
@@ -414,6 +462,132 @@ export default function ReviewPage({
         </CardContent>
       </Card>
     </>
+  );
+}
+
+function InitiateChatButton({
+  consultationId,
+  onInitiate,
+  isPending,
+  error,
+}: {
+  consultationId: string;
+  onInitiate: (consultationId: string, message: string) => void;
+  isPending: boolean;
+  error?: string;
+}) {
+  const [showForm, setShowForm] = useState(false);
+  const [firstMessage, setFirstMessage] = useState("");
+
+  if (!showForm) {
+    return (
+      <div className="mt-3">
+        <Button onClick={() => setShowForm(true)}>
+          Initiate Chat
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-3 bg-[var(--color-surface-raised)] border border-[var(--color-border-default)] rounded-[var(--radius-lg)] p-3">
+      <label className="block text-sm font-bold text-[var(--color-text-primary)] mb-1">
+        First message to patient
+      </label>
+      <textarea
+        value={firstMessage}
+        onChange={(e) => setFirstMessage(e.target.value)}
+        placeholder="Type your first message to the patient..."
+        className="w-full px-3 py-2 border border-[var(--color-border-strong)] rounded-[var(--radius-md)] bg-[var(--color-surface-base)] min-h-[3rem] resize-y text-[var(--color-text-primary)] text-sm"
+      />
+      {error && (
+        <div className="text-[var(--color-danger)] text-sm mt-1">{error}</div>
+      )}
+      <div className="flex gap-2 mt-2">
+        <Button
+          size="sm"
+          onClick={() => {
+            if (firstMessage.trim()) {
+              onInitiate(consultationId, firstMessage.trim());
+            }
+          }}
+          disabled={!firstMessage.trim() || isPending}
+        >
+          {isPending ? "Starting..." : "Start chat"}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setShowForm(false)}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function ConsultationChatButton({
+  consultationId,
+}: {
+  consultationId: string;
+}) {
+  const [showForm, setShowForm] = useState(false);
+  const [firstMessage, setFirstMessage] = useState("");
+  const router = useRouter();
+
+  const initiateMutation = useMutation({
+    mutationFn: async ({ message }: { message: string }) => {
+      const res = await fetch("/api/v1/chat/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ consultationId, message }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "Failed to initiate chat");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      router.push(`/doctor/chat/${data.sessionId}`);
+    },
+  });
+
+  if (!showForm) {
+    return (
+      <Button size="sm" variant="secondary" onClick={() => setShowForm(true)}>
+        Initiate Chat
+      </Button>
+    );
+  }
+
+  return (
+    <div className="bg-[var(--color-surface-raised)] border border-[var(--color-border-default)] rounded-[var(--radius-md)] p-2 mt-1">
+      <textarea
+        value={firstMessage}
+        onChange={(e) => setFirstMessage(e.target.value)}
+        placeholder="First message..."
+        className="w-full px-2 py-1.5 border border-[var(--color-border-strong)] rounded-[var(--radius-sm)] bg-[var(--color-surface-base)] min-h-[2.5rem] resize-y text-[var(--color-text-primary)] text-sm"
+      />
+      {initiateMutation.isError && (
+        <div className="text-[var(--color-danger)] text-xs mt-1">
+          {initiateMutation.error.message}
+        </div>
+      )}
+      <div className="flex gap-1 mt-1">
+        <Button
+          size="sm"
+          onClick={() => {
+            if (firstMessage.trim()) {
+              initiateMutation.mutate({ message: firstMessage.trim() });
+            }
+          }}
+          disabled={!firstMessage.trim() || initiateMutation.isPending}
+        >
+          {initiateMutation.isPending ? "Starting..." : "Start"}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setShowForm(false)}>
+          Cancel
+        </Button>
+      </div>
+    </div>
   );
 }
 

@@ -98,6 +98,20 @@ export const referralTransitionSchema = z.object({
 
 export type ReferralTransitionInput = z.infer<typeof referralTransitionSchema>;
 
+// ---- Chat ----
+export const chatInitiateSchema = z.object({
+  consultationId: z.string().uuid(),
+  message: z.string().min(1, "Message is required").max(5000),
+});
+
+export type ChatInitiateInput = z.infer<typeof chatInitiateSchema>;
+
+export const chatSendMessageSchema = z.object({
+  content: z.string().min(1, "Message is required").max(5000),
+});
+
+export type ChatSendMessageInput = z.infer<typeof chatSendMessageSchema>;
+
 // ---- Login ----
 export const loginSchema = z.object({
   email: z.string().email("Valid email required"),

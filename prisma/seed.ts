@@ -26,6 +26,7 @@ async function main() {
     "alert:read", "alert:review",
     "consultation:create", "consultation:read",
     "referral:create", "referral:transition", "referral:read",
+    "chat:initiate", "chat:read", "chat:send",
     "admin:users", "admin:facilities", "admin:config", "admin:audit",
   ];
 
@@ -66,6 +67,7 @@ async function main() {
     "alert:read",
     "consultation:read",
     "referral:read",
+    "chat:read", "chat:send",
   ];
 
   const doctorPerms = [
@@ -75,6 +77,7 @@ async function main() {
     "alert:read", "alert:review",
     "consultation:create", "consultation:read",
     "referral:create", "referral:transition", "referral:read",
+    "chat:initiate", "chat:read", "chat:send",
   ];
 
   const adminPerms = permissionNames; // All permissions

@@ -167,6 +167,9 @@ export async function getPatient(ctx: AuthorizationContext, patientId: string) {
               statusHistory: true,
             },
           },
+          chatSession: {
+            select: { id: true, status: true },
+          },
         },
       },
       screeningSessions: {

@@ -212,6 +212,11 @@ export function PatientDetail({
         </Card>
       )}
 
+      {/* Chat sessions (HW / patient side) */}
+      {role === "hw" && (
+        <ChatSessionsList patientId={patientId} consultations={patient.consultations} />
+      )}
+
       {/* Consultations and referrals */}
       <Card>
         <CardTitle>Consultations and referral</CardTitle>
@@ -231,6 +236,7 @@ export function PatientDetail({
                   createdAt: string;
                   doctor: { name: string };
                   referral: { id: string; status: string; priority: string; destFacility: { name: string } } | null;
+                  chatSession: { id: string; status: string } | null;
                 }) => (
                   <div key={c.id} className="py-3">
                     <div className="font-bold">
@@ -327,6 +333,53 @@ function VitalsGrid({ observations }: { observations: Array<{ type: { code: stri
         );
       })}
     </div>
+  );
+}
+
+function ChatSessionsList({
+  patientId,
+  consultations,
+}: {
+  patientId: string;
+  consultations: Array<{
+    id: string;
+    doctor: { name: string };
+    createdAt: string;
+    chatSession: { id: string; status: string } | null;
+  }> | undefined;
+}) {
+  const activeSessions = consultations?.filter((c) => c.chatSession) ?? [];
+
+  if (activeSessions.length === 0) return null;
+
+  return (
+    <Card>
+      <CardTitle>Doctor chats</CardTitle>
+      <CardContent>
+        <div className="divide-y divide-[var(--color-border-default)] mt-2">
+          {activeSessions.map((c) => (
+            <div key={c.chatSession!.id} className="py-3 flex items-center justify-between">
+              <div>
+                <span className="font-bold">Dr. {c.doctor.name}</span>
+                <div className="text-sm text-[var(--color-text-muted)]">
+                  Started {formatDateTime(c.createdAt)}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant={c.chatSession!.status === "CLOSED" ? "neutral" : "success"}>
+                  {c.chatSession!.status === "CLOSED" ? "Closed" : "Active"}
+                </Badge>
+                <Link href={`/hw/chat/${c.chatSession!.id}`}>
+                  <Button size="sm" variant={c.chatSession!.status === "CLOSED" ? "ghost" : "primary"}>
+                    {c.chatSession!.status === "CLOSED" ? "View chat" : "Open Chat"}
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

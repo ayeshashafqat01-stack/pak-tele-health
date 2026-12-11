@@ -36,6 +36,8 @@ model User {
   consultations        Consultation[]           @relation("ConsultationDoctor")
   alertReviews         AlertStatusHistory[]     @relation("AlertReviewer")
   referralTransitions  ReferralStatusHistory[]  @relation("ReferralTransitioner")
+  chatSessions         ChatSession[]            @relation("ChatDoctor")
+  chatMessages         ChatMessage[]            @relation("ChatMessageSender")
 
   @@map("users")
 }
@@ -192,6 +194,7 @@ model Patient {
   alerts              Alert[]
   consultations       Consultation[]
   referrals           Referral[]
+  chatSessions        ChatSession[]
 
   @@index([code])
   @@index([name])
@@ -524,9 +527,10 @@ model Consultation {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamp(3)
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamp(3)
 
-  patient  Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  doctor   User      @relation("ConsultationDoctor", fields: [doctorId], references: [id])
-  referral Referral?
+  patient     Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor      User         @relation("ConsultationDoctor", fields: [doctorId], references: [id])
+  referral    Referral?
+  chatSession ChatSession?
 
   @@index([patientId])
   @@map("consultations")
@@ -570,6 +574,48 @@ model ReferralStatusHistory {
 
   @@index([referralId])
   @@map("referral_status_history")
+}
+
+// ============================================================
+// Chat
+// ============================================================
+
+model ChatSession {
+  id             String    @id @default(uuid()) @db.VarChar(36)
+  consultationId String    @unique @map("consultation_id") @db.VarChar(36)
+  patientId      String    @map("patient_id") @db.VarChar(36)
+  doctorId       String    @map("doctor_id") @db.VarChar(36)
+  status         String    @default("ACTIVE") @db.VarChar(20) // ACTIVE, CLOSED
+  closedAt       DateTime? @map("closed_at") @db.Timestamp(3)
+  closedById     String?   @map("closed_by_id") @db.VarChar(36)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamp(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamp(3)
+
+  consultation Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctor       User         @relation("ChatDoctor", fields: [doctorId], references: [id])
+  messages     ChatMessage[]
+
+  @@index([patientId, status])
+  @@index([doctorId, status])
+  @@map("chat_sessions")
+}
+
+model ChatMessage {
+  id        String   @id @default(uuid()) @db.VarChar(36)
+  sessionId String   @map("session_id") @db.VarChar(36)
+  senderId  String   @map("sender_id") @db.VarChar(36)
+  senderRole String  @map("sender_role") @db.VarChar(20) // DOCTOR, PATIENT
+  content   String   @db.Text
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamp(3)
+
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sender  User        @relation("ChatMessageSender", fields: [senderId], references: [id])
+
+  @@index([sessionId, createdAt])
+  @@index([sessionId, isRead])
+  @@map("chat_messages")
 }
 
 // ============================================================
